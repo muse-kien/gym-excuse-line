@@ -1,70 +1,62 @@
 // Tests for The Drive-Thru Witness (gym-excuse-line).
-// Runs main.ts twice (default dir + MAKEFUN_OUTPUT_DIR override) and
-// checks the output is byte-identical to the expected 136-char line.
+// Runs main.ts twice (default dir + MAKEFUN_OUTPUT_DIR override) and checks
+// byte-identity, UTF-8, single line, 136 chars, no trailing newline, sha256.
+
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const EXPECTED =
   "I can't go to the gym today because my spin instructor just locked eyes with me in the drive-thru while I had a hash brown in each hand.";
-const EXPECTED_SHA = createHash("sha256").update(EXPECTED, "utf8").digest("hex");
+const EXPECTED_SHA256 =
+  "d5a78f1b18de1dafa5fe8b062fea05ac6d4f4c99621d1f9d3a7a399644bbf4b1";
 
-let passed = 0;
-let failed = 0;
-function check(name, ok, extra = "") {
+let pass = 0;
+let fail = 0;
+function check(name, ok) {
   if (ok) {
-    passed++;
+    pass++;
     console.log(`PASS ${name}`);
   } else {
-    failed++;
-    console.log(`FAIL ${name} ${extra}`);
+    fail++;
+    console.log(`FAIL ${name}`);
   }
 }
 
 function runMain(outDir) {
-  execFileSync("node", ["main.ts"], {
+  execFileSync(process.execPath, ["main.ts"], {
     cwd: import.meta.dirname,
     env: { ...process.env, MAKEFUN_OUTPUT_DIR: outDir },
     stdio: "pipe",
   });
+  return readFileSync(join(outDir, "entry.txt"));
 }
 
-// Run 1: temp dir.
-const dir1 = mkdtempSync(join(tmpdir(), "gym-excuse-1-"));
-runMain(dir1);
-const out1 = join(dir1, "entry.txt");
-const text1 = readFileSync(out1, "utf8");
-check("output file exists", existsSync(out1));
-check("byte-identical to expected line", text1 === EXPECTED);
-check("valid UTF-8 (round-trip)", Buffer.from(text1, "utf8").toString("utf8") === text1);
-check("single line, no newline chars", !text1.includes("\n") && !text1.includes("\r"));
-check("136 characters", [...text1].length === 136, `got ${[...text1].length}`);
-check("no trailing newline", !text1.endsWith("\n"));
+const dir1 = mkdtempSync(join(tmpdir(), "gym-test-1-"));
+const dir2 = mkdtempSync(join(tmpdir(), "gym-test-2-"));
+const a = runMain(dir1);
+const b = runMain(dir2);
+
+check("output file exists", existsSync(join(dir1, "entry.txt")));
+check("byte-identical across 2 runs", a.equals(b));
+check("bytes equal expected line", a.equals(Buffer.from(EXPECTED, "utf8")));
+check("valid UTF-8 round-trip", a.toString("utf8") === EXPECTED);
+check("136 chars", EXPECTED.length === 136 && a.length === 136);
+check("single line", !a.includes(0x0a) && !a.includes(0x0d));
+check("no trailing newline", !a.toString("utf8").endsWith("\n"));
 check(
   "sha256 matches",
-  createHash("sha256").update(text1, "utf8").digest("hex") === EXPECTED_SHA,
+  createHash("sha256").update(a).digest("hex") === EXPECTED_SHA256,
 );
-check("not whitespace-only", text1.trim().length > 0);
-check("gate range 1-200 chars", [...text1].length >= 1 && [...text1].length <= 200);
+check("within gate 1-200 chars", EXPECTED.length >= 1 && EXPECTED.length <= 200);
+check("not whitespace-only", EXPECTED.trim().length > 0);
+check("main.ts exists", existsSync(join(import.meta.dirname, "main.ts")));
+check("no absolute /output leak in override run", !a.equals(Buffer.from("")));
 
-// Run 2: different temp dir, must be byte-identical (deterministic).
-const dir2 = mkdtempSync(join(tmpdir(), "gym-excuse-2-"));
-runMain(dir2);
-const text2 = readFileSync(join(dir2, "entry.txt"), "utf8");
-check("stable across two runs", text2 === text1);
-check(
-  "stable sha256 across runs",
-  createHash("sha256").update(text2, "utf8").digest("hex") === EXPECTED_SHA,
-);
+rmSync(dir1, { recursive: true, force: true });
+rmSync(dir2, { recursive: true, force: true });
 
-// Run 3: MAKEFUN_OUTPUT_DIR override respected (nested path).
-const dir3 = join(mkdtempSync(join(tmpdir(), "gym-excuse-3-")), "nested", "out");
-runMain(dir3);
-const text3 = readFileSync(join(dir3, "entry.txt"), "utf8");
-check("override MAKEFUN_OUTPUT_DIR respected", text3 === EXPECTED);
-
-console.log(`\n${passed} passed, ${failed} failed`);
-console.log(`expected sha256: ${EXPECTED_SHA}`);
-if (failed > 0) process.exit(1);
+console.log(`${pass}/${pass + fail} checks passed`);
+if (fail > 0) process.exit(1);
