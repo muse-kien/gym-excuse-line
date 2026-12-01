@@ -1,7 +1,7 @@
 # The Drive-Thru Witness
 
 **The Funniest Gym Excuse** — make.fun bounty, $2 in USDC.
-https://make.fun/c/u-ronigrv-the-funniest-gym-excuse-59c7324c
+https://make.fun/bounty/u-ronigrv-the-funniest-gym-excuse-59c7324c
 
 ## The entry
 
@@ -14,11 +14,12 @@ text of 1–200 characters, not whitespace-only, a single line.
 ## How it works
 
 - `main.ts` — validates the line (`validateLine`: 1–200 chars, single line,
-  not whitespace-only), writes it, then re-reads the output and verifies
-  byte-identity with a sha256 (`validateOutput`).
-- `test.mjs` — runs `main.ts` in two temp dirs plus a nested
-  `MAKEFUN_OUTPUT_DIR` override and checks byte-identity, UTF-8 round-trip,
-  single line, 136 chars, no trailing newline, and a stable sha256.
+  not whitespace-only) and writes it to `entry.txt`. It does not re-read or
+  hash the file it wrote; all verification lives in `test.mjs`.
+- `test.mjs` — runs `main.ts` twice, each time with `MAKEFUN_OUTPUT_DIR`
+  pointed at a fresh temp dir, and checks byte-identity across the two runs,
+  UTF-8 round-trip, single line, 136 chars, no trailing newline, and a
+  stable sha256.
 
 ## Concept
 
